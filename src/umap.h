@@ -110,6 +110,7 @@ class um_map {
 
   void update(unsigned, void *, unsigned long);
   void update_gpu_access(unsigned id); 
+  void update_gpu_access(unsigned id, unsigned begin_offset, unsigned long extent); 
   void dump(bool verbose);
   bool is_aligned_begin(unsigned long addr);
   bool is_aligned_end(unsigned long addr, unsigned padding);

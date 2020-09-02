@@ -1,5 +1,6 @@
 #include<umap.h>
 #include<stdio.h>
+#include<iostream>
 
 um_page::um_page() {
   gpu_begin_addr = INVALID_OFFSET;
@@ -213,8 +214,8 @@ bool um_map::is_aligned_end(unsigned long addr, unsigned padding) {
   if (padding == 0) {
     unsigned long end_offset = (addr - global_begin_addr) % BASE_PAGE_SIZE;
     
-    if ((end_offset < (BASE_PAGE_END_ADDRESS)) &&
-	(end_offset >= (BASE_PAGE_END_ADDRESS - 4)))
+    if ((end_offset <= (BASE_PAGE_END_ADDRESS)) &&
+	(end_offset > (BASE_PAGE_END_ADDRESS - 4)))
       return true; 
     else
       return false;
@@ -239,6 +240,26 @@ unsigned um_map::get_page_index(unsigned long addr) {
   unsigned long norm_addr = addr - global_begin_addr;
 
   return (norm_addr / BASE_PAGE_SIZE);
+}
+
+void um_map::update_gpu_access(unsigned id, unsigned begin_offset, unsigned long extent) {
+
+  if (id >= spaces.size()) {
+    fprintf(stderr, "Invalid managed space ID\n");
+    return;
+  }
+
+  unsigned long begin_addr = spaces[id].get_begin();
+  unsigned long access_begin = begin_addr + begin_offset;
+  unsigned long access_end = (begin_addr + begin_offset + extent) - 1;
+
+  /* only set access if the space has not been touched before or 
+     if this kernel invocation increases the range */
+  if ((spaces[id].get_gpu_begin() == 0) || (access_begin < spaces[id].get_gpu_begin())) {
+    spaces[id].set_gpu_begin(access_begin);
+  }
+  if ((spaces[id].get_gpu_end() == 0) || (access_end > spaces[id].get_gpu_end()))
+    spaces[id].set_gpu_end(access_end);
 }
 
 void um_map::update_gpu_access(unsigned id) {
@@ -270,7 +291,7 @@ void um_map::calculate_padding() {
   }
 }
 
-
+/* TODO: merge ranges from multiple pages */
 void um_map::mark_fs_candidates() {
 
   for (std::vector<um_space>::iterator space = spaces.begin() ; space != spaces.end(); space++) {

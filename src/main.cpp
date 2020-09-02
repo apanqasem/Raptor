@@ -218,8 +218,10 @@ int main() {
 #endif
 
   unsigned fs_count = 0;
+  /* candidates are the set of all pages in the managed space with partial access by GPU */
   std::vector<um_page> candidates = um.get_candidates();
-#ifdef DEB UG
+
+#ifdef DEBUG
   for (unsigned int i = 0; i < candidates.size(); i++) {
     unsigned page_index = um.get_page_index(candidates[i].get_base_addr());
     printf("candidate page index = %u\n", page_index);
@@ -236,14 +238,7 @@ int main() {
 #endif
     // no false sharing for this candidate if CPU refs is empty 
     if (cpu_refs.get_size() > 0) {
-
-      // we have an FS candidate because of prefetching effects 
-      // *** doesn't seem to happen anymore - check 
-      //     if (candidates[i].get_gpu_end() == BASE_PAGE_END_ADDRESS) {
-      //       candidates[i].dump(false);
-      //     }
-      //     else {
-      if (candidates[i].get_gpu_end() != BASE_PAGE_END_ADDRESS) {
+      //      if (candidates[i].get_gpu_end() != BASE_PAGE_END_ADDRESS) {
 	void *lowest = cpu_refs.find_lowest_ref().get_address();
 	void *highest = cpu_refs.find_highest_ref().get_address();
 	
@@ -256,10 +251,10 @@ int main() {
 	candidates[i].set_cpu_end((unsigned long) highest);
 	if (!candidates[i].overlap()) {
 	  fs_count++;
-	  //	  printf("***FALSE SHARING***\n");
+	  printf("***FALSE SHARING***,");
 	  candidates[i].dump(false);
 	}
-      }
+	//      }
     }
   }
   if (fs_count == 0)
