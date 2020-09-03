@@ -1,1 +1,0 @@
-/home/Faculty/aq10/pin/source/tools/ManualExamples/pinatrace.cpp
