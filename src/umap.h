@@ -140,3 +140,8 @@ class um_map {
   
 
 };
+
+
+/*** EXTERN DECLARATION FOR INSTRUMENTED SRC ***/ 
+extern um_map map;
+

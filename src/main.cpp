@@ -7,7 +7,7 @@
 #include<fstream>
 #include<string>
 
-//#define DEBUG
+//#define DEBUG1
 
 using namespace std;
 
@@ -212,7 +212,7 @@ int main() {
 #endif
 
   mem_trace trace;
-  read_trace("pinatrace.out", &trace);
+  read_trace("cpu_mem_trace.out", &trace);
 #ifdef DEBUG
   printf("%lu\n", trace.get_size());
 #endif
@@ -221,7 +221,7 @@ int main() {
   /* candidates are the set of all pages in the managed space with partial access by GPU */
   std::vector<um_page> candidates = um.get_candidates();
 
-#ifdef DEBUG
+#ifdef DEBUG1
   for (unsigned int i = 0; i < candidates.size(); i++) {
     unsigned page_index = um.get_page_index(candidates[i].get_base_addr());
     printf("candidate page index = %u\n", page_index);
@@ -238,6 +238,8 @@ int main() {
 #endif
     // no false sharing for this candidate if CPU refs is empty 
     if (cpu_refs.get_size() > 0) {
+      unsigned page_index = um.get_page_index(candidates[i].get_base_addr());
+      printf("candidate page index = %u\n", page_index);
       //      if (candidates[i].get_gpu_end() != BASE_PAGE_END_ADDRESS) {
 	void *lowest = cpu_refs.find_lowest_ref().get_address();
 	void *highest = cpu_refs.find_highest_ref().get_address();
@@ -249,6 +251,7 @@ int main() {
 	highest = highest + (SIZEOF_DATA_TYPE - 1);     
 	candidates[i].set_cpu_begin((unsigned long) lowest);
 	candidates[i].set_cpu_end((unsigned long) highest);
+	candidates[i].dump(false);
 	if (!candidates[i].overlap()) {
 	  fs_count++;
 	  printf("***FALSE SHARING***,");
