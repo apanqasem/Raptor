@@ -176,7 +176,7 @@ int main(int argc, const char **argv) {
 
   
   for (unsigned int i = 0; i < kernels.size(); i++)
-    llvm::outs() << "__kernel__" << kernels[i] << " 0\n"; // line number ignored by Pin
+    llvm::outs() << "__kernel__" << kernels[i] <<  " " << i << "\n"; // line number ignored by Pin
 
   for (unsigned int i = 0; i < all_func_info.size(); i++) {
     llvm::outs() << all_func_info[i].name << " ";

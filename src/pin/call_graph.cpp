@@ -141,12 +141,13 @@ VOID Fini(INT32 code, VOID *v) {
     fprintf(outfile, "%s:%d\n", cg[i].name, cg[i].kernel_src_line);
     if (cg[i].isCuda)
       kernel_launched = true;
-    else {
-      if (!visited(cg[i].name, visited_funcs)) {
-	if (kernel_launched || cg[i].kernel_src_line >= 0) {
+    if (!visited(cg[i].name, visited_funcs)) {
+      if (kernel_launched || cg[i].kernel_src_line >= 0) {
+	if (cg[i].isCuda)
+	  fprintf(instrument_funcs_file, "__kernel__%s %d\n", cg[i].name, cg[i].kernel_src_line);
+	else
 	  fprintf(instrument_funcs_file, "%s %d\n", cg[i].name, cg[i].kernel_src_line);
-	  visited_funcs.push_back(cg[i].name);
-	}
+	visited_funcs.push_back(cg[i].name);
       }
     }
   }

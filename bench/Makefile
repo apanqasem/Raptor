@@ -10,8 +10,9 @@ UMAPLIB=${UMAP_LIB_DIR}/umap.o
 FS_BENCH0=fs_bench0
 FS_BENCH1=fs_bench1
 FS_BENCH2=fs_bench2
+FS_BENCH3=fs_bench3
 
-all: ${FS_BENCH0} ${FS_BENCH1} 
+all: ${FS_BENCH0} ${FS_BENCH1} ${FS_BENCH2} ${FS_BENCH3} 
 
 ${FS_BENCH0}: ${FS_BENCH0}.cu 
 	${NVCC} -c -I${UMAP_INC_DIR} -w -g ${FS_BENCH0}.cu
@@ -25,5 +26,9 @@ ${FS_BENCH2}: ${FS_BENCH2}.cu
 	${NVCC} -c -I${UMAP_INC_DIR} -w -g ${FS_BENCH2}.cu
 	${NVCC} -o ${FS_BENCH2} ${FS_BENCH2}.o ${UMAPLIB}
 
+${FS_BENCH3}: ${FS_BENCH3}.cu
+	${NVCC} -c -I${UMAP_INC_DIR} -w -g ${FS_BENCH3}.cu
+	${NVCC} -o ${FS_BENCH3} ${FS_BENCH3}.o ${UMAPLIB}
+
 clean:
-	rm -rf *.o  ${FS_BENCH0} ${FS_BENCH1} ${FS_BENCH2}
+	rm -rf *.o  ${FS_BENCH0} ${FS_BENCH1} ${FS_BENCH2} ${FS_BENCH3}
