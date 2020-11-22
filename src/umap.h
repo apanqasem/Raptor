@@ -8,6 +8,7 @@ const unsigned INVALID_OFFSET = BASE_PAGE_SIZE;
 const unsigned SIZEOF_DATA_TYPE = 4;
 const unsigned END_OF_PROG = INT_MAX;
 const int UNTOUCHED_BY_GPU = -1;
+const int UNDEFINED_RANGE = -1;
 
 enum access_type { GPU_BEGIN, GPU_END, CPU_BEGIN, CPU_END };
 enum page_access_pattern { FULL, EMPTY, PARTIAL };
@@ -131,10 +132,13 @@ private:
   int first_touch;
 };
 
-class fs_page : um_page {
+class fs_page : public um_page {
  public:
   fs_page();
   ~fs_page();
+  void set_kernel(int _kernel);
+  int get_kernel();
+
  private:
   int kernel;
 };
@@ -198,7 +202,8 @@ class um_map {
   ADDR get_global_size() { return ((global_end_addr - global_begin_addr) + 1);}
   unsigned get_global_page_offset();
 
-  std::vector<um_page> get_candidates() { return candidates; }
+  //  std::vector<um_page> get_candidates() { return candidates; }
+  std::vector<std::vector<fs_page>> get_candidates() { return candidates; }
 
   bool page_is_marked(std::vector<um_page> &pages, unsigned page_index);
   bool last_page_filled();
@@ -223,17 +228,28 @@ class um_map {
 
   void add_space(um_space& space) { spaces.push_back(space); }
 
+  void add_candidate(fs_page& page);
   void mark_fs_candidates(std::vector<kernel_call> &trace);
   void calculate_padding();
   void merge_access_record_to_kernel_trace(std::vector<kernel_call> &trace);
   enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
 							 ADDR page_addr, int offset);
+  enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
+							 ADDR page_addr, int begin_offset, int end_offset);
   
   int calculate_post_live_range(std::vector<kernel_call> &trace,
 				int kernel, ADDR cpage_addr, int offset);
   int calculate_pre_live_range(std::vector<kernel_call> &trace,
 			       int kernel, ADDR cpage_addr, int offset);
 
+  int calculate_combined_post_live_range(std::vector<kernel_call> &trace,
+					 int kernel, ADDR page_addr,
+					 int begin_offset, int end_offset);
+
+  int calculate_combined_pre_live_range(std::vector<kernel_call> &trace,
+					int kernel, ADDR page_addr,
+					int begin_offset, int end_offset);
+  
   void calculate_first_touch(std::vector<kernel_call> &trace);
   
  private:
@@ -249,8 +265,8 @@ class um_map {
   // list of pages in this space that are false sharing candidates
   // for dense access at most two candidate pages in a given space
   // for sparse access there could be many 
-  std::vector<um_page> candidates; 
-  
+  //  std::vector<um_page> candidates; 
+  std::vector<std::vector<fs_page>> candidates; 
 };
 
 

@@ -84,11 +84,7 @@ case ${bench} in
 		kernel=${bench}_compute_cuda
 		;;
 	fir)
-		if [ ${blocks} -gt 0 ]; then
-			 kernel=${bench}_cuda_tiled
-		else
-			 kernel=${bench}_cuda
-		fi
+		kernel=${bench}_cuda
 		;;
 	*)
 		kernel=${bench}_cuda
@@ -232,7 +228,7 @@ for input in ${inputs}; do
 			args="-w 0 -c -m 2 -x 128 -q"
 			;;
 		fir)	 
-			args="-w 0 -y 2048 -x $input -q"
+			args="-w 0 -y 4 -x 850 -q"
 			;;
 		ga)
 			args="-w 0 -c -i ${input_dir}/$input -q"

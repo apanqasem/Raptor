@@ -216,9 +216,10 @@ public:
       exit(0);
     }
       
+    string kernel_call_count = "__kernel_" + std::to_string(kernel_id) + "_call_count";
+    string kernel_call_increment = "\n" + kernel_call_count + "++;";
     string gpu_access_update_stmts;
     for (unsigned int i = 0; i < kernel_call_table[kernels].size(); i++)  {
-      string kernel_call_count = "__kernel_" + std::to_string(kernel_id) + "_call_count";
       /* handle is the name of the allocated space */
       /* at kernel call, the name represents the base address of the space */
       string managed_space_handle = managed_spaces_global_table[kernel_call_table[kernels][i]];
@@ -229,9 +230,9 @@ public:
 	managed_space_handle + ");"; 
       //	std::to_string(kernel_call_table[kernels][i]) + ");"; 
 
-      gpu_access_update_stmts = "\n" + begin_instrument_comment
-	+ gpu_access_update_stmts + end_instrument_comment;
     }
+    gpu_access_update_stmts = "\n" + begin_instrument_comment
+      + gpu_access_update_stmts + kernel_call_increment + end_instrument_comment;
     FullSourceLoc FullLocation = astContext->getFullLoc((kernel->getEndLoc()).getLocWithOffset(stmt_offset_adjustment));
     rewriter.InsertText(FullLocation, gpu_access_update_stmts, true, true); 
 
