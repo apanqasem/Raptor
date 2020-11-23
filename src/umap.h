@@ -35,6 +35,8 @@ struct gpu_access_record {
 struct fs_live_range {
   int begin;
   int end;
+  unsigned addr_range_begin;
+  unsigned addr_range_end;
 };
   
 struct access_range {
@@ -102,12 +104,19 @@ class um_page {
   void set_index(unsigned _index) { index = _index; }
 
   void set_pre_live_range(int begin, int end);
-  int get_pre_live_range_begin() { return pre_live_range.begin; }
-  int get_pre_live_range_end() { return pre_live_range.end; }
+  void set_pre_live_range_addr_range(unsigned begin, unsigned end);
+  int get_pre_live_range_begin() { return pre_live_range[0].begin; }
+  int get_pre_live_range_end() { return pre_live_range[0].end; }
+  unsigned get_pre_live_range_addr_range_begin() { return pre_live_range[0].addr_range_begin; }
+  unsigned get_pre_live_range_addr_range_end() { return pre_live_range[0].addr_range_end; }
 
   void set_post_live_range(int begin, int end);
-  int get_post_live_range_begin() { return post_live_range.begin; }
-  int get_post_live_range_end() { return post_live_range.end; }
+  void set_post_live_range_addr_range(unsigned begin, unsigned end);
+  int get_post_live_range_begin() { return post_live_range[0].begin; }
+  int get_post_live_range_end() { return post_live_range[0].end; }
+
+  unsigned get_post_live_range_addr_range_begin() { return post_live_range[0].addr_range_begin; }
+  unsigned get_post_live_range_addr_range_end() { return post_live_range[0].addr_range_end; }
 
   void add_gpu_timestamp(struct timestamp& stamp) { gpu_timestamps.push_back(stamp); }
   bool overlap();
@@ -125,8 +134,8 @@ private:
 
   /* marks interval between two kernel launches in which this page is accessed */
   std::vector<struct timestamp> cpu_timestamp;
-  struct fs_live_range pre_live_range;
-  struct fs_live_range post_live_range;
+  std::vector<struct fs_live_range> pre_live_range;
+  std::vector<struct fs_live_range> post_live_range;
   ADDR base_addr;
   unsigned index;                // global index within UM space 
   int first_touch;
@@ -136,8 +145,11 @@ class fs_page : public um_page {
  public:
   fs_page();
   ~fs_page();
+  //  fs_page(fs_page &other_page);
   void set_kernel(int _kernel);
   int get_kernel();
+  bool overlap_in_post_range();
+  bool overlap_in_pre_range();
 
  private:
   int kernel;
@@ -230,6 +242,8 @@ class um_map {
 
   void add_candidate(fs_page& page);
   void mark_fs_candidates(std::vector<kernel_call> &trace);
+  void merge_gpu_access_range_in_candidates();
+
   void calculate_padding();
   void merge_access_record_to_kernel_trace(std::vector<kernel_call> &trace);
   enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
@@ -251,6 +265,7 @@ class um_map {
 					int begin_offset, int end_offset);
   
   void calculate_first_touch(std::vector<kernel_call> &trace);
+  void calculate_live_range(std::vector<kernel_call> &trace);
   
  private:
   std::vector<um_page> pages; 

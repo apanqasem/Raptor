@@ -355,25 +355,12 @@ bool get_cpu_access_range_in_page(mem_trace &cpu_refs, int begin, int end,
   // address is begining position of data item; want the end address of the last data item accessed
   // incrementing by void size (4 bytes);
   // TODO: increment should be data type specific
-  //  highest_addr = highest_addr + (SIZEOF_DATA_TYPE - 1);     
+  highest_addr = highest_addr + (SIZEOF_DATA_TYPE - 1);     
   highest = highest_addr;
 
   return true;
 }
 
-void find_combined_gpu_access_range(std::vector<fs_page> &candidate_group, ADDR &lowest_offset, ADDR &highest_offset) {
-  unsigned lowest = candidate_group[0].get_gpu_begin();
-  unsigned highest = candidate_group[0].get_gpu_end();
-  for (unsigned i = 0; i < candidate_group.size(); i++) {
-    if (candidate_group[i].get_gpu_begin() < lowest)
-      lowest = candidate_group[i].get_gpu_begin();
-    if (candidate_group[i].get_gpu_end() > highest)
-      highest = candidate_group[i].get_gpu_end();
-  }
-  lowest_offset = lowest;
-  highest_offset = highest;
-  return;
-}
 
 fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candidate_group, int &occurrence) {
 
@@ -385,7 +372,6 @@ fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candi
   int global_index = candidate_group[0].get_index();
 
   ADDR lowest_gpu_offset, highest_gpu_offset;
-  //  find_combined_gpu_access_range(candidate_group, lowest_gpu_offset, highest_gpu_offset);
 
   bool is_fs = true;
   for (unsigned i = 0; i < candidate_group.size(); i++) {
@@ -398,7 +384,7 @@ fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candi
       candidate_group[i].set_cpu_end(highest - base_addr);
       // true sharing on this page; no need to look further
       // not breking out of loop because we want the CPU offsets to be filled up
-      if (candidate_group[i].overlap()) 
+      if (candidate_group[i].overlap_in_post_range()) 
 	is_fs = false;   
     }
     else 
@@ -416,7 +402,7 @@ fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candi
     if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
       candidate_group[i].set_cpu_begin(lowest - base_addr);
       candidate_group[i].set_cpu_end(highest - base_addr);
-      if (candidate_group[i].overlap())
+      if (candidate_group[i].overlap_in_pre_range())
 	is_fs = false;
     }
     else
@@ -429,6 +415,59 @@ fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candi
     else
       return MALICIOUS;
   }
+  return NONE;
+}
+
+void update_cpu_access_for_cohort(std::vector<fs_page> &candidates) {
+  unsigned cpu_begin = candidates[candidates.size() - 1].get_cpu_begin(); 
+  unsigned cpu_end = candidates[candidates.size() - 1].get_cpu_end(); 
+  for (unsigned i = 0; i < candidates.size() - 1; i++) {
+    candidates[i].set_cpu_begin(cpu_begin);
+    candidates[i].set_cpu_end(cpu_end);
+  }
+  return;
+}
+
+fs_type check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate, int &occurrence) {
+
+  ADDR lowest, highest;
+
+  /* members of group have the same base addr; using candidate 0 to represent */
+  unsigned long base_addr = candidate.get_base_addr();
+  int kernel_instance = candidate.get_kernel();
+  int global_index = candidate.get_index();
+
+  ADDR lowest_gpu_offset, highest_gpu_offset;
+
+  bool is_fs = true;
+
+  int live_begin = candidate.get_post_live_range_begin();
+  int live_end = candidate.get_post_live_range_end();
+    
+  occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
+  if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
+    candidate.set_cpu_begin(lowest - base_addr);
+    candidate.set_cpu_end(highest - base_addr);
+    if (!candidate.overlap_in_post_range()) {
+      return MALICIOUS;
+    }
+  }
+
+  live_begin = candidate.get_pre_live_range_begin();
+  live_end = candidate.get_pre_live_range_end();
+  occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
+  
+  if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
+    candidate.set_cpu_begin(lowest - base_addr);
+    candidate.set_cpu_end(highest - base_addr);
+    if (!candidate.overlap_in_pre_range()) {
+      if (kernel_instance == candidate.get_first_touch())
+	return BENIGN;
+      else
+	return MALICIOUS;
+    }
+  }
+
   return NONE;
 }
 
@@ -474,8 +513,10 @@ int main() {
     // no false sharing for this candidate if CPU refs is empty 
     
     int occurrence = 0;
+    int n = candidates[i].size(); // numbers of candidates in this group 
     if (cpu_refs.get_total_refs() > 0) {
-      fs_type false_sharing = check_for_false_sharing(cpu_refs, candidates[i], occurrence);
+      fs_type false_sharing = check_for_false_sharing(cpu_refs, candidates[i][n - 1], occurrence);
+      update_cpu_access_for_cohort(candidates[i]);
       if (false_sharing == MALICIOUS) {
 	mal_fs_count++;
 	printf("***FALSE SHARING***,");
