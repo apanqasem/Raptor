@@ -1,6 +1,7 @@
 #include<vector>
 #include<fstream>
 #include<climits>
+#include<string>
 
 const unsigned BASE_PAGE_SIZE = 4 * 1024;
 const unsigned BASE_PAGE_END_OFFSET = BASE_PAGE_SIZE - 1;
@@ -13,6 +14,8 @@ const int UNDEFINED_RANGE = -1;
 enum access_type { GPU_BEGIN, GPU_END, CPU_BEGIN, CPU_END };
 enum page_access_pattern { FULL, EMPTY, PARTIAL };
 enum fs_type { NONE, BENIGN, MALICIOUS }; 
+
+const std::string access_names[3] = {"FULL", "EMPTY", "PARTIAL"};
 
 #define NULL_ADDR 0
 
@@ -37,6 +40,8 @@ struct fs_live_range {
   int end;
   unsigned addr_range_begin;
   unsigned addr_range_end;
+  int cpu_begin;
+  int cpu_end;
 };
   
 struct access_range {
@@ -100,23 +105,40 @@ class um_page {
   void set_cpu_begin(ADDR addr) { cpu_begin_addr = addr; }
   void set_cpu_end(ADDR addr) { cpu_end_addr = addr; }
 
+  void set_pre_live_range_cpu_begin(int i, int page_offset) { pre_live_range[i].cpu_begin = page_offset; }
+  void set_pre_live_range_cpu_end(int i, int page_offset) { pre_live_range[i].cpu_end = page_offset; }
+  void set_post_live_range_cpu_begin(int i, int page_offset) { post_live_range[i].cpu_begin = page_offset; }
+  void set_post_live_range_cpu_end(int i, int page_offset) { post_live_range[i].cpu_end = page_offset; }
+
+  int get_pre_live_range_cpu_begin(int i) { return pre_live_range[i].cpu_begin; }
+  int get_pre_live_range_cpu_end(int i) { return pre_live_range[i].cpu_end; }
+  int get_post_live_range_cpu_begin(int i) { return post_live_range[i].cpu_begin; }
+  int get_post_live_range_cpu_end(int i) { return post_live_range[i].cpu_end; }
+
+  
   void set_base_addr(ADDR addr) { base_addr = addr; }
   void set_index(unsigned _index) { index = _index; }
 
-  void set_pre_live_range(int begin, int end);
+  void set_pre_live_range(int begin, int end, int addr_range_begin, int addr_range_end);
+  //  void set_pre_live_range(int begin, int end);
   void set_pre_live_range_addr_range(unsigned begin, unsigned end);
-  int get_pre_live_range_begin() { return pre_live_range[0].begin; }
-  int get_pre_live_range_end() { return pre_live_range[0].end; }
-  unsigned get_pre_live_range_addr_range_begin() { return pre_live_range[0].addr_range_begin; }
-  unsigned get_pre_live_range_addr_range_end() { return pre_live_range[0].addr_range_end; }
 
-  void set_post_live_range(int begin, int end);
+  int get_pre_live_range_begin(unsigned i) { return pre_live_range[i].begin; }
+  int get_pre_live_range_end(unsigned i) { return pre_live_range[i].end; }
+  unsigned get_pre_live_range_addr_range_begin(unsigned i) { return pre_live_range[i].addr_range_begin; }
+  unsigned get_pre_live_range_addr_range_end(unsigned i) { return pre_live_range[i].addr_range_end; }
+
+  void set_post_live_range(int begin, int end, int addr_range_begin, int addr_range_end);
+    //void set_post_live_range(int begin, int end);
   void set_post_live_range_addr_range(unsigned begin, unsigned end);
-  int get_post_live_range_begin() { return post_live_range[0].begin; }
-  int get_post_live_range_end() { return post_live_range[0].end; }
+  int get_post_live_range_begin(unsigned i) { return post_live_range[i].begin; }
+  int get_post_live_range_end(unsigned i) { return post_live_range[i].end; }
 
-  unsigned get_post_live_range_addr_range_begin() { return post_live_range[0].addr_range_begin; }
-  unsigned get_post_live_range_addr_range_end() { return post_live_range[0].addr_range_end; }
+  unsigned get_post_live_range_addr_range_begin(unsigned i) { return post_live_range[i].addr_range_begin; }
+  unsigned get_post_live_range_addr_range_end(unsigned i) { return post_live_range[i].addr_range_end; }
+
+  unsigned get_num_pre_live_range () { return pre_live_range.size(); }
+  unsigned get_num_post_live_range () { return post_live_range.size(); }
 
   void add_gpu_timestamp(struct timestamp& stamp) { gpu_timestamps.push_back(stamp); }
   bool overlap();
@@ -148,8 +170,9 @@ class fs_page : public um_page {
   //  fs_page(fs_page &other_page);
   void set_kernel(int _kernel);
   int get_kernel();
-  bool overlap_in_post_range();
-  bool overlap_in_pre_range();
+  bool overlap_in_post_range(unsigned i);
+  bool overlap_in_pre_range(unsigned i);
+  void dump(bool verbose);
 
  private:
   int kernel;
@@ -251,6 +274,13 @@ class um_map {
   enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
 							 ADDR page_addr, int begin_offset, int end_offset);
   
+  //  enum page_access_pattern calculate_page_access_pattern_advanced(kernel_call &kernel,
+  //								  ADDR page_addr, int &begin_offset,
+  //								  int &end_offset);
+  enum page_access_pattern calculate_page_access_pattern_advanced(kernel_call &kernel,
+								  ADDR page_addr,
+								  int begin_offset, int end_offset,
+								  int &new_begin_offset, int &new_end_offset);
   int calculate_post_live_range(std::vector<kernel_call> &trace,
 				int kernel, ADDR cpage_addr, int offset);
   int calculate_pre_live_range(std::vector<kernel_call> &trace,
