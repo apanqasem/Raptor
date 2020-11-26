@@ -21,8 +21,8 @@ um_page::um_page(ADDR addr) {
 }
 
 um_page::~um_page() {
-  //  pre_live_range.clear();
-  //  post_live_range.clear();
+  pre_live_range.clear();
+  post_live_range.clear();
 }
 
 void um_page::set_pre_live_range(int begin, int end, int addr_range_begin, int addr_range_end) {
@@ -92,65 +92,101 @@ void um_page::dump(bool verbose) {
     }
   }
   else {
-    //    printf("%p,", (void *) base_addr);
-    printf("PAGE = %u,", index);
+    printf("\033[1;37m PAGE = %u]\033[0m   ", index);
 
     if (gpu_begin_addr != INVALID_OFFSET)
-      printf("%u,", gpu_begin_addr);
+      printf("(%u,", gpu_begin_addr);
     else
-      printf("none,");
+      printf("(none,");
 
     if (gpu_end_addr != INVALID_OFFSET)
-      printf("%u,", gpu_end_addr);
+      printf("%u),", gpu_end_addr);
     else
-      printf("none,");
+      printf("none),");
 
     if (cpu_begin_addr != INVALID_OFFSET)
-      printf("%u,", cpu_begin_addr);
+      printf("(%u,", cpu_begin_addr);
     else
-      printf("none,");
+      printf("(none,");
 
     if (cpu_end_addr != INVALID_OFFSET)
-      printf("%u,", cpu_end_addr);
+      printf("%u),", cpu_end_addr);
     else
-      printf("none,");
+      printf("none),");
 
-    for (unsigned i = 0; i < get_num_pre_live_range(); i++) {
+    unsigned n = get_num_pre_live_range();
+    for (unsigned i = 0; i < n; i++) {
       if (pre_live_range[i].end == END_OF_PROG) 
 	printf("[%d:EOF],", pre_live_range[i].begin);
       else 
 	printf("[%d:%d],", pre_live_range[i].begin, pre_live_range[i].end);
     }
-    for (unsigned i = 0; i < get_num_post_live_range(); i++) {
+    n = get_num_post_live_range();
+    for (unsigned i = 0; i < n; i++) {
       if (post_live_range[i].end == END_OF_PROG) 
-	printf("[%d:EOF],", post_live_range[i].begin);
+	printf("[%d:EOF]", post_live_range[i].begin);
       else
-	printf("[%d:%d],", post_live_range[i].begin, post_live_range[i].end);
+	printf("[%d:%d]", post_live_range[i].begin, post_live_range[i].end);
+      if (i == n - 1) 
+	printf("\n");
+      else 
+	printf(", ");
     }
-    printf("\n");
   }
 }
 
+void fs_page::dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbose) {
+
+  int live_begin,live_end;
+  int live_addr_range_begin, live_addr_range_end;
+  int cpu_begin, cpu_end;
+
+  if (pre) {
+    live_begin = get_pre_live_range_begin(live_range);
+    live_end = get_pre_live_range_end(live_range);
+    live_addr_range_begin = get_pre_live_range_addr_range_begin(live_range);
+    live_addr_range_end = get_pre_live_range_addr_range_end(live_range);
+    cpu_begin = get_pre_live_range_cpu_begin(live_range);
+    cpu_end = get_pre_live_range_cpu_end(live_range);
+  }
+  else {
+    live_begin = get_post_live_range_begin(live_range);
+    live_end = get_post_live_range_end(live_range);
+    live_addr_range_begin = get_post_live_range_addr_range_begin(live_range);
+    live_addr_range_end = get_post_live_range_addr_range_end(live_range);
+    cpu_begin = get_post_live_range_cpu_begin(live_range);
+    cpu_end = get_post_live_range_cpu_end(live_range);
+  }
+
+  if (fs == MALICIOUS) 
+    printf("\033[1;31m*** MALICIOUS FALSE SHARING ***\033[0m ");
+  if (fs == BENIGN) 
+    printf("\033[1;33m*** BENIGN FALSE SHARING ***\033[0m ");
+  if (verbose) 
+    if (fs == NONE)
+      printf("NONE ");
+
+  if (fs == MALICIOUS || fs == BENIGN || verbose) {
+    if (live_end == END_OF_PROG) 
+      printf("[%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
+	     live_addr_range_end, cpu_begin, cpu_end);
+    else 
+      printf("[%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
+	     live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
+  }    
+  return;
+}
+
 void fs_page::dump(bool verbose) {
-  printf("Kernel = %d\n", kernel);
+  printf("\033[1;37m[KERNEL = %d\033[0m,", kernel);
   um_page::dump(verbose);
 }
-bool um_page::overlap() {
-
-  if (cpu_begin_addr > gpu_end_addr)
-    return false;
-  if (cpu_end_addr < gpu_begin_addr)
-    return false;
-
-  return true;
-}
-
 
 bool fs_page::overlap_in_post_range(unsigned i) {
 
-  if (get_cpu_begin() > get_post_live_range_addr_range_end(i))
+  if (get_post_live_range_cpu_begin(i) > get_post_live_range_addr_range_end(i))
     return false;
-  if (get_cpu_end() < get_post_live_range_addr_range_begin(i))
+  if (get_post_live_range_cpu_end(i) < get_post_live_range_addr_range_begin(i))
     return false;
 
   return true;
@@ -158,17 +194,16 @@ bool fs_page::overlap_in_post_range(unsigned i) {
 
 bool fs_page::overlap_in_pre_range(unsigned i) {
 
-  if (get_cpu_begin() > get_pre_live_range_addr_range_end(i))
+  if (get_pre_live_range_cpu_begin(i) > get_pre_live_range_addr_range_end(i))
     return false;
-  if (get_cpu_end() < get_pre_live_range_addr_range_begin(i))
+  if (get_pre_live_range_cpu_end(i) < get_pre_live_range_addr_range_begin(i))
     return false;
 
   return true;
 }
 
-
 fs_page::fs_page() {
-  kernel = -1;
+  kernel = UNDEFINED;
 }
 
 #if 0
@@ -199,7 +234,7 @@ int fs_page::get_kernel() {
 void um_map::add_candidate(fs_page &page) {
   int kernel = page.get_kernel();
   unsigned global_index = page.get_index();
-  int candidate_index = -1;
+  int candidate_index = UNDEFINED;
   for (unsigned i = 0; i < candidates.size(); i++) {
     if (candidates[i].size() > 0) {
       if (candidates[i][0].get_kernel() == kernel &&
@@ -481,67 +516,9 @@ void um_map::merge_access_record_to_kernel_trace(std::vector<kernel_call> &trace
 
 
 enum page_access_pattern um_map::calculate_page_access_pattern(kernel_call &kernel,
-							       ADDR page_addr, int offset) {
-    for (unsigned j = 0; j < kernel.spaces(); j++) {
-      ADDR begin_addr = kernel.get_access_record_begin(j);
-      //      ADDR begin_base_addr;
-      //      begin_base_addr = get_page_base_addr(begin_addr);
-      ADDR end_addr = kernel.get_access_record_end(j);
-      //      ADDR end_base_addr;
-      //      end_base_addr = get_page_base_addr(end_addr);
-
-      //      printf ("space begin base addr: %p\n", (void *) page_addr);
-      //      printf ("space begin base addr: %p\n", (void *) begin_base_addr);
-      //      printf ("space end base addr: %p\n", (void *) end_base_addr);
-      if (offset < 0) {
-	offset = -offset;
-	if (page_addr >= begin_addr && ((page_addr + offset - 1) <= end_addr))
-	    return FULL;
-      }
-      else {
-	if ((page_addr + offset + 1) >= begin_addr && (page_addr + BASE_PAGE_END_OFFSET) <= end_addr)
-	  return FULL;
-      }
-    }
-    return EMPTY;
-}
-
-enum page_access_pattern um_map::calculate_page_access_pattern(kernel_call &kernel,
-							       ADDR page_addr, int begin_offset,
-							       int end_offset) {
-  
-  bool access_lower = false;
-  /* GPU access starts at beginning of page; only need to consider tail-end */
-  if (begin_offset == 0)
-    access_lower = true;
-  bool access_higher = false;
-
-  /* GPU access extends untils end of page; only need to consider front-end */
-  if (end_offset == BASE_PAGE_END_OFFSET) {
-    access_higher = true;
-  }
-  for (unsigned j = 0; j < kernel.spaces(); j++) {
-    ADDR begin_addr = kernel.get_access_record_begin(j);
-    ADDR end_addr = kernel.get_access_record_end(j);
-    
-    /* this kernel accesses the entire front portion */
-    if ((page_addr >= begin_addr) && ((page_addr + begin_offset - 1) <= end_addr))
-      access_lower = true;
-    
-    /* this kernel accesses the entire back portion */
-    if (((page_addr + end_offset + 1) >= begin_addr) && ((page_addr + BASE_PAGE_END_OFFSET) <= end_addr))
-      access_higher = true;      
-  }
-  /* both front and back portions accessed (by all spaces combined) */
-  if (access_lower && access_higher) 
-    return FULL;
-  return EMPTY;
-}
-
-enum page_access_pattern um_map::calculate_page_access_pattern_advanced(kernel_call &kernel,
-									ADDR page_addr,
-									int begin_offset, int end_offset,
-									int &new_begin_offset, int &new_end_offset) {
+							       ADDR page_addr,
+							       int begin_offset, int end_offset,
+							       int &new_begin_offset, int &new_end_offset) {
   
   bool access_lower = false;
   /* GPU access starts at beginning of page; only need to consider tail-end */
@@ -557,8 +534,8 @@ enum page_access_pattern um_map::calculate_page_access_pattern_advanced(kernel_c
   }
 
   /* represents access in the candidate page by all spaces combined */
-  int left_range_begin = -1;
-  int left_range_end = -1;
+  int left_range_begin = UNDEFINED;
+  int left_range_end = UNDEFINED;
 
   if (!access_lower) {
     for (unsigned j = 0; j < kernel.spaces(); j++) {
@@ -567,7 +544,6 @@ enum page_access_pattern um_map::calculate_page_access_pattern_advanced(kernel_c
       
       int this_range_begin;
       int this_range_end;
-      printf("** %d ** begin %d, %d\n", j, begin_addr - page_addr, begin_offset);
       if (page_addr > end_addr || (page_addr + begin_offset <= begin_addr))
 	continue;
       this_range_begin = (page_addr >= begin_addr ? page_addr : begin_addr);
@@ -588,11 +564,11 @@ enum page_access_pattern um_map::calculate_page_access_pattern_advanced(kernel_c
   if ((left_range_begin == 0) && (left_range_end == begin_offset - 1))
     access_lower = true;
 
-  if ((left_range_begin == -1) && (left_range_end == -1))
+  if ((left_range_begin == UNDEFINED) && (left_range_end == UNDEFINED))
     left_empty = true;
   /* represents access in the candidate page by all spaces combined */
-  int right_range_begin = -1;
-  int right_range_end = -1;
+  int right_range_begin = UNDEFINED;
+  int right_range_end = UNDEFINED;
 
   ADDR begin_addr, end_addr;
   if (!access_higher) {
@@ -619,7 +595,7 @@ enum page_access_pattern um_map::calculate_page_access_pattern_advanced(kernel_c
   }
   if ((right_range_begin == (end_offset + 1)) && (right_range_end == BASE_PAGE_END_OFFSET))
     access_higher = true;
-  if ((right_range_begin == -1) && (right_range_end == -1))
+  if ((right_range_begin == UNDEFINED) && (right_range_end == UNDEFINED))
     right_empty = true;
   
   /* both left and right segments fully accessed by all spaces combined) */
@@ -689,15 +665,15 @@ void um_map::calculate_live_range(std::vector<kernel_call> &trace) {
     int begin_offset = candidate.get_gpu_begin();
     int end_offset = candidate.get_gpu_end();
 
-    int new_begin_offset = -1;
-    int new_end_offset = -1;
+    int new_begin_offset = UNDEFINED;
+    int new_end_offset = UNDEFINED;
     
     /* calculate pre live range */    
     int live_begin = 0;
     int live_end = kernel;
     bool live_range_open = true;
     for (int j = kernel - 1; j >= 0; j--) {
-      enum page_access_pattern access = calculate_page_access_pattern_advanced(trace[j], page_addr,
+      enum page_access_pattern access = calculate_page_access_pattern(trace[j], page_addr,
 							      begin_offset, end_offset,
 							      new_begin_offset, new_end_offset);
       /* found the end of a live range */
@@ -731,8 +707,8 @@ void um_map::calculate_live_range(std::vector<kernel_call> &trace) {
     /* reset offsets */
     begin_offset = candidate.get_gpu_begin();
     end_offset = candidate.get_gpu_end();
-    new_begin_offset = -1;
-    new_end_offset = -1;
+    new_begin_offset = UNDEFINED;
+    new_end_offset = UNDEFINED;
 
     /* calculate post live range */
     live_begin = kernel;
@@ -740,21 +716,11 @@ void um_map::calculate_live_range(std::vector<kernel_call> &trace) {
     live_range_open = true;
     for (unsigned j = kernel + 1; j < trace.size(); j++) {
 
-      printf("***FOUND*** kernel = %d\n", j);
-      unsigned index = get_page_index(page_addr);
-      if (index == 187) {
-	printf("offset begin = %d, offset end = %d\n", begin_offset, end_offset);
-      }
-      enum page_access_pattern access = calculate_page_access_pattern_advanced(trace[j], page_addr,
-									       begin_offset, end_offset,
-									       new_begin_offset, new_end_offset);
+      enum page_access_pattern access = calculate_page_access_pattern(trace[j], page_addr,
+								      begin_offset, end_offset,
+								      new_begin_offset, new_end_offset);
 
-      if (index == 187) {
-	printf("accces = %s, kernel = %d\n", access_names[access].c_str(), j);
-	printf("new offset begin = %d, new offset end = %d\n", new_begin_offset, new_end_offset);
-      }
-	
-	//      }
+
       /* found the end of a live range */
       if (access == FULL || access == PARTIAL) {
 	live_end = j;
@@ -762,7 +728,6 @@ void um_map::calculate_live_range(std::vector<kernel_call> &trace) {
 	update_post_live_range_for_cohort(candidates[i]);
 	live_range_open = false;
       }
-
 
       /* candidate is killed completely, no need to look further */
       if (access == FULL)
@@ -787,46 +752,11 @@ void um_map::calculate_live_range(std::vector<kernel_call> &trace) {
   return;
 }
 
-int um_map::calculate_combined_pre_live_range(std::vector<kernel_call> &trace,
-					       int kernel, ADDR page_addr, int begin_offset, int end_offset) {
-  for (int i = kernel - 1; i >= 0; i--) {
-    if (calculate_page_access_pattern(trace[i], page_addr, begin_offset, end_offset) == FULL)
-      return i;
-  }
-  return 0;
-}
-
-int um_map::calculate_combined_post_live_range(std::vector<kernel_call> &trace,
-					       int kernel, ADDR page_addr, int begin_offset, int end_offset) {
-  for (unsigned i = kernel + 1; i < trace.size(); i++) {
-    if (calculate_page_access_pattern(trace[i], page_addr, begin_offset, end_offset) == FULL)
-      return i;
-  }
-  return END_OF_PROG;
-}
-
-int um_map::calculate_pre_live_range(std::vector<kernel_call> &trace,
-				     int kernel, ADDR page_addr, int offset) {
-  for (int i = kernel - 1; i >= 0; i--) {
-    if (calculate_page_access_pattern(trace[i], page_addr, offset) == FULL)
-      return i;
-  }
-  return 0;
-}
-
-int um_map::calculate_post_live_range(std::vector<kernel_call> &trace,
-				      int kernel, ADDR page_addr, int offset) {
-  for (unsigned i = kernel + 1; i < trace.size(); i++) {
-    if (calculate_page_access_pattern(trace[i], page_addr, offset) == FULL)
-      return i;
-  }
-  return END_OF_PROG;
-}
   
 void um_map::calculate_first_touch(std::vector<kernel_call> &trace) { 
   first_touch.resize(get_page_count());
   for (unsigned i = 0; i < first_touch.size(); i++)
-    first_touch[i] = -1;
+    first_touch[i] = UNTOUCHED;
 
   for (unsigned i = 0; i < trace.size(); i++) {
     for (unsigned j = 0; j < trace[i].spaces(); j++) {
@@ -840,7 +770,7 @@ void um_map::calculate_first_touch(std::vector<kernel_call> &trace) {
       unsigned global_end_index = get_page_index(base_addr);
 
       for (unsigned k = global_begin_index; k <= global_end_index; k++) {
-	if (first_touch[k] == UNTOUCHED_BY_GPU)
+	if (first_touch[k] == UNTOUCHED)
 	  first_touch[k] = i;
       }
     }
@@ -868,9 +798,6 @@ void um_map::merge_gpu_access_range_in_candidates() {
 	  highest = candidates[i][j].get_gpu_end();
       }
       fs_page merged_candidate = candidates[i][0];
-      merged_candidate.set_cpu_begin(candidates[i][0].get_cpu_begin());
-      merged_candidate.set_cpu_end(candidates[i][0].get_cpu_end());
-
       merged_candidate.set_base_addr(candidates[i][0].get_base_addr());
       merged_candidate.set_kernel(candidates[i][0].get_kernel());
 
@@ -917,17 +844,11 @@ void um_map::mark_fs_candidates(std::vector<kernel_call> &trace) {
 	  candidate.set_first_touch(first_touch[global_index]);
 	  candidate.set_kernel(i);
 
-	  struct timestamp gpu_stamp;
-	  gpu_stamp.kernel_id = trace[i].get_id();
-	  gpu_stamp.kernel_instance = trace[i].get_instance();
-	  candidate.add_gpu_timestamp(gpu_stamp);
 	  add_candidate(candidate);
       }
       global_index = get_page_index(end_base_addr);
       if (end_addr && !is_aligned_end(end_addr, spaces[this_space].get_padding())) {
 	end_base_addr = get_page_base_addr(end_addr);
-	/* don't add this page, if it has already been marked as a candidate */
-	//	if (!page_is_marked(candidates, global_index)) {
 	  fs_page candidate;
 	  int begin_offset = begin_addr - end_base_addr;
 	  if (begin_offset < 0) 
@@ -941,23 +862,12 @@ void um_map::mark_fs_candidates(std::vector<kernel_call> &trace) {
 	  candidate.set_first_touch(first_touch[global_index]);
 	  candidate.set_kernel(i);
 
-	  struct timestamp gpu_stamp;
-	  gpu_stamp.kernel_id = trace[i].get_id();
-	  gpu_stamp.kernel_instance = trace[i].get_instance();
-	  candidate.add_gpu_timestamp(gpu_stamp);
 	  add_candidate(candidate);
       }
     }
   }
 
   merge_gpu_access_range_in_candidates();
-  // for (unsigned i = 0; i < candidates.size(); i++) {
-  //   unsigned n = candidates[i].size();
-  //   printf("***Candidates in group = %d\n", n);
-  //   for (unsigned j = 0; j < n; j++) {
-  //     candidates[i][j].dump(true);
-  //   }
-  // }
   calculate_live_range(trace);
   return;
 }

@@ -5,11 +5,14 @@
 
 const unsigned BASE_PAGE_SIZE = 4 * 1024;
 const unsigned BASE_PAGE_END_OFFSET = BASE_PAGE_SIZE - 1;
-const unsigned INVALID_OFFSET = BASE_PAGE_SIZE;
+
 const unsigned SIZEOF_DATA_TYPE = 4;
 const unsigned END_OF_PROG = INT_MAX;
-const int UNTOUCHED_BY_GPU = -1;
-const int UNDEFINED_RANGE = -1;
+
+const int NULL_ADDR = 0;
+const unsigned INVALID_OFFSET = BASE_PAGE_SIZE;
+const int UNTOUCHED = -1;
+const int UNDEFINED = -1;
 
 enum access_type { GPU_BEGIN, GPU_END, CPU_BEGIN, CPU_END };
 enum page_access_pattern { FULL, EMPTY, PARTIAL };
@@ -17,16 +20,7 @@ enum fs_type { NONE, BENIGN, MALICIOUS };
 
 const std::string access_names[3] = {"FULL", "EMPTY", "PARTIAL"};
 
-#define NULL_ADDR 0
-
 typedef unsigned long ADDR;
-
-struct um_space_access_record {
-  ADDR gpu_begin_addr; 
-  ADDR gpu_end_addr; 
-  ADDR cpu_begin_addr; 
-  ADDR cpu_end_addr; 
-};
 
 struct gpu_access_record {
   ADDR gpu_begin_addr; 
@@ -48,11 +42,6 @@ struct access_range {
   ADDR begin; 
   ADDR end; 
   unsigned space;
-};
-
-struct timestamp {
-  int kernel_id;
-  int kernel_instance;
 };
 
 class kernel_call {
@@ -77,11 +66,6 @@ class kernel_call {
   int id;
   int instance;
   std::vector<struct access_range> access_record;
-};
-
-
-class call_trace {
-
 };
 
 
@@ -110,17 +94,16 @@ class um_page {
   void set_post_live_range_cpu_begin(int i, int page_offset) { post_live_range[i].cpu_begin = page_offset; }
   void set_post_live_range_cpu_end(int i, int page_offset) { post_live_range[i].cpu_end = page_offset; }
 
-  int get_pre_live_range_cpu_begin(int i) { return pre_live_range[i].cpu_begin; }
-  int get_pre_live_range_cpu_end(int i) { return pre_live_range[i].cpu_end; }
-  int get_post_live_range_cpu_begin(int i) { return post_live_range[i].cpu_begin; }
-  int get_post_live_range_cpu_end(int i) { return post_live_range[i].cpu_end; }
+  unsigned get_pre_live_range_cpu_begin(int i) { return pre_live_range[i].cpu_begin; }
+  unsigned get_pre_live_range_cpu_end(int i) { return pre_live_range[i].cpu_end; }
+  unsigned get_post_live_range_cpu_begin(int i) { return post_live_range[i].cpu_begin; }
+  unsigned get_post_live_range_cpu_end(int i) { return post_live_range[i].cpu_end; }
 
   
   void set_base_addr(ADDR addr) { base_addr = addr; }
   void set_index(unsigned _index) { index = _index; }
 
   void set_pre_live_range(int begin, int end, int addr_range_begin, int addr_range_end);
-  //  void set_pre_live_range(int begin, int end);
   void set_pre_live_range_addr_range(unsigned begin, unsigned end);
 
   int get_pre_live_range_begin(unsigned i) { return pre_live_range[i].begin; }
@@ -129,19 +112,15 @@ class um_page {
   unsigned get_pre_live_range_addr_range_end(unsigned i) { return pre_live_range[i].addr_range_end; }
 
   void set_post_live_range(int begin, int end, int addr_range_begin, int addr_range_end);
-    //void set_post_live_range(int begin, int end);
   void set_post_live_range_addr_range(unsigned begin, unsigned end);
+
   int get_post_live_range_begin(unsigned i) { return post_live_range[i].begin; }
   int get_post_live_range_end(unsigned i) { return post_live_range[i].end; }
-
   unsigned get_post_live_range_addr_range_begin(unsigned i) { return post_live_range[i].addr_range_begin; }
   unsigned get_post_live_range_addr_range_end(unsigned i) { return post_live_range[i].addr_range_end; }
 
   unsigned get_num_pre_live_range () { return pre_live_range.size(); }
   unsigned get_num_post_live_range () { return post_live_range.size(); }
-
-  void add_gpu_timestamp(struct timestamp& stamp) { gpu_timestamps.push_back(stamp); }
-  bool overlap();
 
   void dump(bool verbose);
   
@@ -151,11 +130,6 @@ private:
   unsigned cpu_begin_addr; 
   unsigned cpu_end_addr; 
   
-  /* the kernels and kernel launch instances in which this page is accessed */
-  std::vector<struct timestamp> gpu_timestamps;
-
-  /* marks interval between two kernel launches in which this page is accessed */
-  std::vector<struct timestamp> cpu_timestamp;
   std::vector<struct fs_live_range> pre_live_range;
   std::vector<struct fs_live_range> post_live_range;
   ADDR base_addr;
@@ -167,12 +141,13 @@ class fs_page : public um_page {
  public:
   fs_page();
   ~fs_page();
-  //  fs_page(fs_page &other_page);
+
   void set_kernel(int _kernel);
   int get_kernel();
   bool overlap_in_post_range(unsigned i);
   bool overlap_in_pre_range(unsigned i);
   void dump(bool verbose);
+  void dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbose);
 
  private:
   int kernel;
@@ -237,7 +212,6 @@ class um_map {
   ADDR get_global_size() { return ((global_end_addr - global_begin_addr) + 1);}
   unsigned get_global_page_offset();
 
-  //  std::vector<um_page> get_candidates() { return candidates; }
   std::vector<std::vector<fs_page>> get_candidates() { return candidates; }
 
   bool page_is_marked(std::vector<um_page> &pages, unsigned page_index);
@@ -269,30 +243,11 @@ class um_map {
 
   void calculate_padding();
   void merge_access_record_to_kernel_trace(std::vector<kernel_call> &trace);
-  enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
-							 ADDR page_addr, int offset);
-  enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
-							 ADDR page_addr, int begin_offset, int end_offset);
-  
-  //  enum page_access_pattern calculate_page_access_pattern_advanced(kernel_call &kernel,
-  //								  ADDR page_addr, int &begin_offset,
-  //								  int &end_offset);
-  enum page_access_pattern calculate_page_access_pattern_advanced(kernel_call &kernel,
-								  ADDR page_addr,
-								  int begin_offset, int end_offset,
-								  int &new_begin_offset, int &new_end_offset);
-  int calculate_post_live_range(std::vector<kernel_call> &trace,
-				int kernel, ADDR cpage_addr, int offset);
-  int calculate_pre_live_range(std::vector<kernel_call> &trace,
-			       int kernel, ADDR cpage_addr, int offset);
 
-  int calculate_combined_post_live_range(std::vector<kernel_call> &trace,
-					 int kernel, ADDR page_addr,
-					 int begin_offset, int end_offset);
-
-  int calculate_combined_pre_live_range(std::vector<kernel_call> &trace,
-					int kernel, ADDR page_addr,
-					int begin_offset, int end_offset);
+  enum page_access_pattern calculate_page_access_pattern(kernel_call &kernel,
+							 ADDR page_addr,
+							 int begin_offset, int end_offset,
+							 int &new_begin_offset, int &new_end_offset);
   
   void calculate_first_touch(std::vector<kernel_call> &trace);
   void calculate_live_range(std::vector<kernel_call> &trace);
@@ -307,10 +262,6 @@ class um_map {
 
   bool interval_start;
 
-  // list of pages in this space that are false sharing candidates
-  // for dense access at most two candidate pages in a given space
-  // for sparse access there could be many 
-  //  std::vector<um_page> candidates; 
   std::vector<std::vector<fs_page>> candidates; 
 };
 

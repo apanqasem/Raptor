@@ -20,8 +20,6 @@ public:
   ADDR  get_address() { return addr; }
   char get_access() { return access_type; }
   int get_interval() { return interval; }
-  bool in_pre_live_range(um_page &candidate);
-  bool in_post_live_range(um_page &candidate);
   void dump();
 
 private:
@@ -29,7 +27,6 @@ private:
   char access_type;
   int interval;
 };
-
 
 mem_access::mem_access() {
   addr = NULL_ADDR;
@@ -42,7 +39,6 @@ mem_access::~mem_access() {}
 void mem_access::dump() {
   printf("%p\t%c\t%d\n", addr, access_type, interval);
 }
-
 
 class mem_trace {
 
@@ -64,13 +60,11 @@ public:
   void dump(); 
 
 private:
-  //  vector<mem_access> trace;
   vector<vector<mem_access>> trace;
   int ref_groups;
 };
 
-mem_trace::mem_trace() {
-}
+mem_trace::mem_trace() {}
 
 mem_trace::mem_trace(unsigned _ref_groups) {
   ref_groups = _ref_groups;
@@ -87,7 +81,7 @@ void mem_trace::add(mem_access mem) {
 }
 
 unsigned long mem_trace::get_total_refs_in_live_range(int begin, int end) {
-  if (begin == UNDEFINED_RANGE && end == UNDEFINED_RANGE)
+  if (begin == UNDEFINED && end == UNDEFINED)
     return 0;
   unsigned long total_refs = 0;
   end = (end == END_OF_PROG ? trace.size() : end);
@@ -110,23 +104,6 @@ void mem_trace::dump() {
       trace[i][j].dump();
     }
   }
-}
-
-
-bool mem_access::in_post_live_range(um_page &candidate) {
-  int live_begin = candidate.get_post_live_range_begin(0);
-  int live_end = candidate.get_post_live_range_end(0);
-
-  int instance = get_interval();
-  return (instance >= live_begin) && (instance < live_end);
-}
-
-bool mem_access::in_pre_live_range(um_page &candidate) {
-  int live_begin = candidate.get_pre_live_range_begin(0);
-  int live_end = candidate.get_pre_live_range_end(0);
-
-  int instance = get_interval();
-  return (instance >= live_begin) && (instance < live_end);
 }
 
 void dump_call_trace(std::vector<kernel_call> &ctrace) {
@@ -297,21 +274,6 @@ bool ref_in_page(ADDR ref, ADDR page) {
   return ((ref >= page) && (ref <= (page + BASE_PAGE_END_OFFSET)));
 }
 
-/* 
- * Filter out CPU references that land on a specific page 
- *
- */
-void filter_cpu_refs_by_page_access(ADDR page_addr, mem_trace *trace, mem_trace *cpu_refs) {
-  for (unsigned i = 0; i < trace->get_size(); i++) {
-    for (unsigned j = 0; j < trace->get_size_for_ref_group(i); j++) {
-      ADDR ref = trace->get_address(i, j);
-      if (ref_in_page(ref, page_addr)) {
-	cpu_refs->add(trace->get_ref(i, j));
-      }
-    }
-  }
-}
-
 bool get_cpu_access_range_in_page(mem_trace &cpu_refs, int begin, int end,
 				  ADDR &lowest, ADDR &highest) {
 
@@ -361,115 +323,28 @@ bool get_cpu_access_range_in_page(mem_trace &cpu_refs, int begin, int end,
   return true;
 }
 
-
-fs_type check_for_false_sharing(mem_trace &cpu_refs, std::vector<fs_page> &candidate_group, int &occurrence) {
-
+/* 
+ * Filter out CPU references that land on a specific page 
+ *
+ */
+void filter_cpu_refs_by_page_access(std::vector<fs_page> &candidates, ADDR page_addr, mem_trace *trace, mem_trace *cpu_refs) {
+  for (unsigned i = 0; i < trace->get_size(); i++) {
+    for (unsigned j = 0; j < trace->get_size_for_ref_group(i); j++) {
+      ADDR ref = trace->get_address(i, j);
+      if (ref_in_page(ref, page_addr)) {
+	cpu_refs->add(trace->get_ref(i, j));
+      }
+    }
+  }
   ADDR lowest, highest;
-
-  /* members of group have the same base addr; using candidate 0 to represent */
-  unsigned long base_addr = candidate_group[0].get_base_addr();
-  int kernel_instance = candidate_group[0].get_kernel();
-  int global_index = candidate_group[0].get_index();
-
-  ADDR lowest_gpu_offset, highest_gpu_offset;
-
-  bool is_fs = true;
-  for (unsigned i = 0; i < candidate_group.size(); i++) {
-    int live_begin = candidate_group[i].get_post_live_range_begin(0);
-    int live_end = candidate_group[i].get_post_live_range_end(0);
-    
-    occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
-    if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-      candidate_group[i].set_cpu_begin(lowest - base_addr);
-      candidate_group[i].set_cpu_end(highest - base_addr);
-      // true sharing on this page; no need to look further
-      // not breking out of loop because we want the CPU offsets to be filled up
-      if (candidate_group[i].overlap_in_post_range(0)) 
-	is_fs = false;   
+  if (get_cpu_access_range_in_page(*cpu_refs, 0, cpu_refs->get_size(), lowest, highest)) {
+    for (unsigned i = 0; i < candidates.size(); i++) {
+      candidates[i].set_cpu_begin(lowest - page_addr);
+      candidates[i].set_cpu_end(highest - page_addr);
     }
-    else 
-      is_fs = false;
   }
-   if (is_fs) 
-     return MALICIOUS;
-
-  is_fs = true;
-  for (unsigned i = 0; i < candidate_group.size(); i++) {
-    int live_begin = candidate_group[i].get_pre_live_range_begin(0);
-    int live_end = candidate_group[i].get_pre_live_range_end(0);
-    occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
-    
-    if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-      candidate_group[i].set_cpu_begin(lowest - base_addr);
-      candidate_group[i].set_cpu_end(highest - base_addr);
-      if (candidate_group[i].overlap_in_pre_range(0))
-	is_fs = false;
-    }
-    else
-      is_fs = false;
-
-  }
-  if (is_fs) {
-    if (kernel_instance == candidate_group[0].get_first_touch())
-      return BENIGN;
-    else
-      return MALICIOUS;
-  }
-  return NONE;
 }
 
-void update_cpu_access_for_cohort(std::vector<fs_page> &candidates) {
-  unsigned cpu_begin = candidates[candidates.size() - 1].get_cpu_begin(); 
-  unsigned cpu_end = candidates[candidates.size() - 1].get_cpu_end(); 
-  for (unsigned i = 0; i < candidates.size() - 1; i++) {
-    candidates[i].set_cpu_begin(cpu_begin);
-    candidates[i].set_cpu_end(cpu_end);
-  }
-  return;
-}
-
-fs_type check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate, int &occurrence) {
-
-  ADDR lowest, highest;
-
-  /* members of group have the same base addr; using candidate 0 to represent */
-  unsigned long base_addr = candidate.get_base_addr();
-  int kernel_instance = candidate.get_kernel();
-  int global_index = candidate.get_index();
-
-  ADDR lowest_gpu_offset, highest_gpu_offset;
-
-  bool is_fs = true;
-
-  int live_begin = candidate.get_post_live_range_begin(0);
-  int live_end = candidate.get_post_live_range_end(0);
-    
-  occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
-  if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-    candidate.set_cpu_begin(lowest - base_addr);
-    candidate.set_cpu_end(highest - base_addr);
-    if (!candidate.overlap_in_post_range(0)) {
-      return MALICIOUS;
-    }
-  }
-
-  live_begin = candidate.get_pre_live_range_begin(0);
-  live_end = candidate.get_pre_live_range_end(0);
-  occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
-  
-  if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-    candidate.set_cpu_begin(lowest - base_addr);
-    candidate.set_cpu_end(highest - base_addr);
-    if (!candidate.overlap_in_pre_range(0)) {
-      if (kernel_instance == candidate.get_first_touch())
-	return BENIGN;
-      else
-	return MALICIOUS;
-    }
-  }
-
-  return NONE;
-}
 
 
 void check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate,
@@ -497,8 +372,6 @@ void check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate,
     int occurrence = cpu_refs.get_total_refs_in_live_range(live_begin, live_end);
     occurrence_post.push_back(occurrence);
     if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-      candidate.set_cpu_begin(lowest - base_addr);
-      candidate.set_cpu_end(highest - base_addr);
 
       candidate.set_post_live_range_cpu_begin(i, lowest - base_addr);
       candidate.set_post_live_range_cpu_end(i, highest - base_addr);
@@ -523,8 +396,6 @@ void check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate,
     occurrence_pre.push_back(occurrence);
   
     if (get_cpu_access_range_in_page(cpu_refs, live_begin, live_end, lowest, highest)) {
-      candidate.set_cpu_begin(lowest - base_addr);
-      candidate.set_cpu_end(highest - base_addr);
 
       candidate.set_pre_live_range_cpu_begin(i, lowest - base_addr);
       candidate.set_pre_live_range_cpu_end(i, highest - base_addr);
@@ -560,162 +431,82 @@ int main() {
   um.calculate_padding();
   um.merge_access_record_to_kernel_trace(kernel_trace);
   um.mark_fs_candidates(kernel_trace);
+
   unsigned mal_fs_count = 0;
   unsigned ben_fs_count = 0;
+  unsigned mal_fs_occurrence_count = 0;
+  unsigned ben_fs_occurrence_count = 0;
+  unsigned all_cpu_refs_to_candidates = 0;
 
   /* candidates are the set of all pages in the managed space with partial access by GPU */
   std::vector<std::vector<fs_page>> candidates = um.get_candidates();
 
-#ifdef DEBUG
-  for (unsigned int i = 0; i < candidates.size(); i++) {
-    for (unsigned int j = 0; j < candidates[i].size(); j++)
-      candidates[i][j].dump(true);
-    printf("\n");
-  }
-
-#endif
+  bool verbose = false;
   for (unsigned int i = 0; i < candidates.size(); i++) {
     mem_trace cpu_refs(ref_groups);
     
     /* base addr and page index for a group are the same; using entry 0 to represent */
-    filter_cpu_refs_by_page_access(candidates[i][0].get_base_addr(), &trace, &cpu_refs);
-#ifdef DEBUG
-    cpu_refs.dump();
-#endif
-    // no false sharing for this candidate if CPU refs is empty 
-    
-    int occurrence = 0;
-    int n = candidates[i].size(); // numbers of candidates in this group 
+    filter_cpu_refs_by_page_access(candidates[i], candidates[i][0].get_base_addr(), &trace, &cpu_refs);
+
+    // last entry in the group is the master candidate
+    int master = candidates[i].size() - 1; 
     if (cpu_refs.get_total_refs() > 0) {
-      //      fs_type false_sharing = check_for_false_sharing(cpu_refs, candidates[i][n - 1], occurrence);
       std::vector<int> occurrence_pre;
       std::vector<int> occurrence_post;
 
       std::vector<fs_type> fs_pre;
       std::vector<fs_type> fs_post;
 
-      check_for_false_sharing(cpu_refs, candidates[i][n - 1], occurrence_pre, occurrence_post, fs_pre, fs_post);
-      update_cpu_access_for_cohort(candidates[i]);
-      candidates[i][n - 1].dump(false);
-      printf("CPU references to candidate page: %d\n", cpu_refs.get_total_refs());
-      printf("Pre-live-range:\n");
+      check_for_false_sharing(cpu_refs, candidates[i][master], occurrence_pre, occurrence_post, fs_pre, fs_post);
+      candidates[i][master].dump(false);
+      unsigned this_cpu_refs = cpu_refs.get_total_refs();
+      printf("CPU references to candidate page: %d\n", this_cpu_refs);
+      all_cpu_refs_to_candidates += this_cpu_refs;
       for (unsigned j = 0; j < fs_pre.size(); j++) {
-	int live_begin = candidates[i][n - 1].get_pre_live_range_begin(j);
-	int live_end = candidates[i][n - 1].get_pre_live_range_end(j);
-	int live_addr_range_begin = candidates[i][n - 1].get_pre_live_range_addr_range_begin(j);
-	int live_addr_range_end = candidates[i][n - 1].get_pre_live_range_addr_range_end(j);
-	int cpu_begin = candidates[i][n - 1].get_pre_live_range_cpu_begin(j);
-	int cpu_end = candidates[i][n - 1].get_pre_live_range_cpu_end(j);
+	candidates[i][master].dump_fs_info(j, fs_pre[j], true, verbose);
 	if (fs_pre[j] == MALICIOUS) {
 	  mal_fs_count++;
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***FALSE SHARING***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***FALSE SHARING***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence_pre[j]);
+	  mal_fs_occurrence_count += occurrence_pre[j];
 	}
 	if (fs_pre[j] == BENIGN) {
 	  ben_fs_count++;
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***BENIGN FALSE SHARING***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***BENIGN FALSE SHARING***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence_pre[j]);
+	  ben_fs_occurrence_count += occurrence_pre[j];
 	}
-	if (fs_pre[j] == NONE) {
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***NONE***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***NONE***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence);
-	}
+	if (fs_pre[j] != NONE) 
+	  printf("Number of occurrences: %d\n", occurrence_pre[j]);
       }
-      printf("Post-live-range:\n");
       for (unsigned j = 0; j < fs_post.size(); j++) {
-	int live_begin = candidates[i][n - 1].get_post_live_range_begin(j);
-	int live_end = candidates[i][n - 1].get_post_live_range_end(j);
-	int live_addr_range_begin = candidates[i][n - 1].get_post_live_range_addr_range_begin(j);
-	int live_addr_range_end = candidates[i][n - 1].get_post_live_range_addr_range_end(j);
-	int cpu_begin = candidates[i][n - 1].get_post_live_range_cpu_begin(j);
-	int cpu_end = candidates[i][n - 1].get_post_live_range_cpu_end(j);
+	candidates[i][master].dump_fs_info(j, fs_post[j], false, verbose);
 	if (fs_post[j] == MALICIOUS) {
 	  mal_fs_count++;
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***FALSE SHARING***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***FALSE SHARING***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence_post[j]);
+	  mal_fs_occurrence_count += occurrence_post[j];
 	}
 	if (fs_post[j] == BENIGN) {
 	  ben_fs_count++;
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***BENIGN FALSE SHARING***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***BENIGN FALSE SHARING***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence_post[j]);
+	  ben_fs_occurrence_count += occurrence_post[j];
 	}
-	if (fs_post[j] == NONE) {
-	  if (live_end == END_OF_PROG) 
-	    printf("\t***NONE***, [%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
-		   live_addr_range_end, cpu_begin, cpu_end);
-	  else
-	    printf("\t***NONE***, [%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
-		   live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
-	  printf("\tNumber of occurrences: %d\n\n", occurrence);
-	}
+	if (fs_post[j] != NONE) 
+	  printf("Number of occurrences: %d\n", occurrence_post[j]);
       }
-
-#if 0      
-      if (false_sharing == MALICIOUS) {
-	mal_fs_count++;
-	printf("***FALSE SHARING***,");
-	for (unsigned j = 0; j < candidates[i].size(); j++)
-	  candidates[i][j].dump(false);
-	printf("CPU references to candidate page: %d\n", cpu_refs.get_total_refs());
-	printf("Number of occurrences: %d\n\n", occurrence);
-      }
-      if (false_sharing == BENIGN) {
-	ben_fs_count++;
-	printf("***BENIGN FALSE SHARING***,");
-	for (unsigned j = 0; j < candidates[i].size(); j++)
-	  candidates[i][j].dump(false);
-	printf("CPU references to candidate page: %d\n", cpu_refs.get_total_refs());
-	printf("Number of occurrences: %d\n\n", occurrence);
-      }
-      if (false_sharing == NONE) {
-	printf("NONE,");
-	for (unsigned j = 0; j < candidates[i].size(); j++)
-	  candidates[i][j].dump(false);
-	printf("CPU references to candidate page: %d\n", cpu_refs.get_total_refs());
-	printf("Number of occurrences: %d\n\n", occurrence);
-      }
-#endif
+      printf("\n");
     }
     else {
-	printf("NONE,");
-	for (unsigned j = 0; j < candidates[i].size(); j++)
-	  candidates[i][j].dump(false);
-	printf("\tCPU references to candidate page: 0\n");
-	printf("\tNumber of occurrences: 0\n\n");
+      if (verbose) {
+	printf("NONE ");
+	candidates[i][master].dump(false);
+      }
     }
   }
-  printf("\n\033[1;36m[Summary]\n\033[0m");
+  printf("\n\033[1;36m===================== [Summary] =====================\n\033[0m");
   if (mal_fs_count == 0 && ben_fs_count == 0)
     printf("Yay, No False Sharing\n");
   else {
-    printf("False sharing candidates: %d\n", candidates.size()); 
-    printf("Number of malicious false sharing cases: %d\n", mal_fs_count);
-    printf("Number of benign false sharing cases: %d\n", ben_fs_count);
+    printf("False sharing candidates: \t\t\t%d\n", candidates.size()); 
+    printf("Number of CPU references to candidate pages: \t%d\n", all_cpu_refs_to_candidates);
+    printf("Number of malicious false sharing cases: \t%d\n", mal_fs_count);
+    printf("Number of malicious false sharing occurrences: \t%d\n", mal_fs_occurrence_count);
+    printf("Number of benign false sharing cases: \t\t%d\n", ben_fs_count);
+    printf("Number of benign false sharing occurrences: \t%d\n", ben_fs_occurrence_count);
   }
   return 0;
 }
