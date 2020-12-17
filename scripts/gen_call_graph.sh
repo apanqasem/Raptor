@@ -245,7 +245,7 @@ for input in ${inputs}; do
 			args="-w 0 -y 2048 -x $input -q"
 			;;
 		ga)
-			args="-w 0 -c -i ${input_dir}/$input -q"
+			args="-w 0 -i ${input_dir}/$input -q"
 			;;
 		hist)
 			args="-w 0 -x $input -q "

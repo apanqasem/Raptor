@@ -25,6 +25,8 @@ using std::string;
 
 #define MAX_FUNC_NAME 256
 
+const unsigned MAX_FUNC_STACK = 1000;
+
 const char* outfile_name = "cg.out";
 const char* instrument_funcs_filename = "instrument_funcs.out";
 
@@ -41,6 +43,7 @@ struct cg_node {
 };
 
 std::vector<struct cg_node> cg;
+int previous_index = -1;
 
 
 int is_candidate(string func_name, std::vector<struct func_info>* candidate_funcs) {
@@ -87,8 +90,9 @@ bool containsFuncName(const char *real_name, string sym_name) {
   return (sym_name.find(real_name) != string::npos);
 }
 
-void PrintFuncName(struct cg_node *this_cg_node) {
-  cg.push_back((*this_cg_node));
+void PrintFuncName(struct cg_node *this_cg_node, int *index) {
+  if (cg.size() < MAX_FUNC_STACK) 
+    cg.push_back((*this_cg_node));
   return;
 }
 
@@ -106,24 +110,25 @@ VOID Routine(RTN rtn, VOID *candidate_funcs) {
   std::vector<struct func_info>* candidates = (std::vector<struct func_info>*) candidate_funcs;
   string func_name_str = PIN_UndecorateSymbolName(RTN_Name(rtn), UNDECORATION_NAME_ONLY);
   int index = is_candidate(func_name_str, candidates);
+  int* index_ptr = (int *) malloc(sizeof(int));
   if (index >= 0) {
-
+    (*index_ptr) = index;
     // get function name
     char *myname = (char *) malloc(sizeof(char) * MAX_FUNC_NAME);
     const char *func_name = func_name_str.c_str();
     strncpy(myname, func_name, func_name_str.size());
     myname[func_name_str.size()] = '\0';
-
+    
     // fill up CG node 
     struct cg_node  *this_cg_node = (cg_node *) malloc(sizeof(struct cg_node));
     this_cg_node->name = myname; 
     this_cg_node->kernel_src_line = (*candidates)[index].kernel_src_line; 
     this_cg_node->isCuda = (*candidates)[index].isCuda;
-
+    
     RTN_Open(rtn);
     INS ins = RTN_InsHead(rtn);
     INS_InsertCall(ins, IPOINT_BEFORE, (AFUNPTR)PrintFuncName,
-		   IARG_PTR, this_cg_node, 
+		   IARG_PTR, this_cg_node, IARG_PTR, index_ptr,
 		   IARG_END);
     RTN_Close(rtn);
   }

@@ -327,7 +327,7 @@ void um_space::dump(FILE *outfile, bool verbose) {
     fprintf(outfile, "%p %p\n", (void *) get_begin(), (void *) get_end());
     fprintf(outfile, "%u %u\n", get_begin_page_index(), get_end_page_index());
 
-    /* number of kernel instances in this space */
+    /* number of kernel instances in which this space is touched */
     fprintf(outfile, "%lu\n", access_record.size());
 
     for (unsigned i = 0; i < access_record.size(); i++) {

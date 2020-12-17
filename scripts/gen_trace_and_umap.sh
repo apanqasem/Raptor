@@ -216,7 +216,7 @@ for input in ${inputs}; do
 			args="-w 0 -i ${input_dir}/$input -k ${input_dir}/key.data -q"
 			;;
 		be)
-			args="-w 0 -i ${input_dir}/$input -q"
+			args="-w 0 -c -i ${input_dir}/$input -q"
 			;;
 		bs)
 			args="-w 0 -c -x $input -q"
@@ -231,7 +231,7 @@ for input in ${inputs}; do
 			args="-w 0 -y 4 -x 850 -q"
 			;;
 		ga)
-			args="-w 0 -c -i ${input_dir}/$input -q"
+			args="-w 0 -i ${input_dir}/$input -q"
 			;;
 		hist)
 			args="-w 0 -x $input -q "
