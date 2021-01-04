@@ -380,7 +380,7 @@ void check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate,
 	fs_post.push_back(MALICIOUS);
       }
       else
-	fs_post.push_back(NONE);
+	fs_post.push_back(TRUE);
     }
     else
       fs_post.push_back(NONE);
@@ -407,7 +407,7 @@ void check_for_false_sharing(mem_trace &cpu_refs, fs_page &candidate,
 	  fs_pre.push_back(MALICIOUS);
       }
       else
-	fs_pre.push_back(NONE);
+	fs_pre.push_back(TRUE);
     }
     else
       fs_pre.push_back(NONE);
@@ -434,8 +434,10 @@ int main() {
 
   unsigned mal_fs_count = 0;
   unsigned ben_fs_count = 0;
+  unsigned true_sharing_count = 0;
   unsigned mal_fs_occurrence_count = 0;
   unsigned ben_fs_occurrence_count = 0;
+  unsigned true_sharing_occurrence_count = 0;
   unsigned all_cpu_refs_to_candidates = 0;
 
   /* candidates are the set of all pages in the managed space with partial access by GPU */
@@ -443,13 +445,14 @@ int main() {
 
   bool verbose = false;
   for (unsigned int i = 0; i < candidates.size(); i++) {
+    int master = candidates[i].size() - 1; 
+    //candidates[i][master].dump(false);
     mem_trace cpu_refs(ref_groups);
     
     /* base addr and page index for a group are the same; using entry 0 to represent */
     filter_cpu_refs_by_page_access(candidates[i], candidates[i][0].get_base_addr(), &trace, &cpu_refs);
 
     // last entry in the group is the master candidate
-    int master = candidates[i].size() - 1; 
     if (cpu_refs.get_total_refs() > 0) {
       std::vector<int> occurrence_pre;
       std::vector<int> occurrence_post;
@@ -458,7 +461,6 @@ int main() {
       std::vector<fs_type> fs_post;
 
       check_for_false_sharing(cpu_refs, candidates[i][master], occurrence_pre, occurrence_post, fs_pre, fs_post);
-      candidates[i][master].dump(false);
       unsigned this_cpu_refs = cpu_refs.get_total_refs();
       printf("CPU references to candidate page: %d\n", this_cpu_refs);
       all_cpu_refs_to_candidates += this_cpu_refs;
@@ -472,6 +474,11 @@ int main() {
 	  ben_fs_count++;
 	  ben_fs_occurrence_count += occurrence_pre[j];
 	}
+	if (fs_pre[j] == TRUE) {
+	  true_sharing_count++;
+	  true_sharing_occurrence_count += occurrence_pre[j];
+	}
+
 	if (fs_pre[j] != NONE) 
 	  printf("Number of occurrences: %d\n", occurrence_pre[j]);
       }
@@ -484,6 +491,10 @@ int main() {
 	if (fs_post[j] == BENIGN) {
 	  ben_fs_count++;
 	  ben_fs_occurrence_count += occurrence_post[j];
+	}
+	if (fs_post[j] == TRUE) {
+	  true_sharing_count++;
+	  true_sharing_occurrence_count += occurrence_post[j];
 	}
 	if (fs_post[j] != NONE) 
 	  printf("Number of occurrences: %d\n", occurrence_post[j]);
@@ -499,14 +510,17 @@ int main() {
   }
   printf("\n\033[1;36m===================== [Summary] =====================\n\033[0m");
   if (mal_fs_count == 0 && ben_fs_count == 0)
-    printf("Yay, No False Sharing\n");
-  else {
+    printf("Yay, No False Sharing\n\n");
+  //  else {
     printf("False sharing candidates: \t\t\t%d\n", candidates.size()); 
     printf("Number of CPU references to candidate pages: \t%d\n", all_cpu_refs_to_candidates);
     printf("Number of malicious false sharing cases: \t%d\n", mal_fs_count);
     printf("Number of malicious false sharing occurrences: \t%d\n", mal_fs_occurrence_count);
     printf("Number of benign false sharing cases: \t\t%d\n", ben_fs_count);
     printf("Number of benign false sharing occurrences: \t%d\n", ben_fs_occurrence_count);
-  }
+    printf("Number of true sharing cases: \t\t\t%d\n", true_sharing_count);
+    printf("Number of true sharing occurrences: \t\t%d\n", true_sharing_occurrence_count);
+
+    //  }
   return 0;
 }

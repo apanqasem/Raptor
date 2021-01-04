@@ -47,9 +47,16 @@ done
 
 [ "$bench" ] || { echo "No benchmark specified. Exiting..."; exit 0; }
 
-SRC_PATH=${HOME}/hm/src/${bench}
+if [ $DEBUG ]; then
+		echo $prog
+		exit 0
+fi
+
+RAPTOR_SCRIPT_DIR=`dirname $0`
 LLVM_PATH=$HOME/llvm/bin
-srcs="${SRC_PATH}/cuda/*.cu.raptor ${SRC_PATH}/cuda/main.cc.raptor"
+source ${RAPTOR_SCRIPT_DIR}/hm_vardefs.sh $bench
+
+srcs="${bench_src_dir}/cuda/*.cu.raptor ${bench_src_dir}/cuda/main.cc.raptor"
 
 for f in $srcs; do
 	[ -e $f ] || { echo "file not found $f"; exit 0; }
@@ -57,20 +64,21 @@ for f in $srcs; do
 			echo $f
 	fi
 
-	file_name=`echo $f | awk -F ".raptor" '{print $1}'`
-	ext=`echo ${file_name} | awk -F "." '{print $NF}'`
+	# need three slashes to escape the dot once for the string and once for the shell (Lookup TODO)
+	file_name=`echo $f | awk -F '\\\.raptor' '{print $1}'`
+	ext=`echo ${file_name} | awk -F '.' '{print $NF}'`
 	cp $f ${file_name}
-
+									 
 	if [ $ext == "cu" ]; then 
 			if [ $verbose ]; then 
-				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm --cuda-gpu-arch=sm_61 -pthread  -std=c++11 2> tmp"
+				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-gpu-arch=sm_61 -pthread -w -std=c++11 2> tmp"
 			fi
-			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm --cuda-gpu-arch=sm_61 -pthread  -std=c++11 2> tmp
+			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-gpu-arch=sm_61 -pthread -w -std=c++11 2> tmp
 	else
 			if [ $verbose ]; then 
-				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm  -I/usr/local/cuda/include -w -pthread -std=c++11 2> tmp"
+				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor  -I/usr/local/cuda/include -w -pthread -std=c++11 2> tmp"
 			fi
-			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm  -I/usr/local/cuda/include -w -pthread -std=c++11 2> tmp
+			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor  -I/usr/local/cuda/include -w -pthread -std=c++11 2> tmp
 	fi
 	mv tmp ${file_name}
 done

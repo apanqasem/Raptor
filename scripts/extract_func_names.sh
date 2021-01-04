@@ -47,9 +47,11 @@ done
 
 [ "$bench" ] || { echo "No benchmark specified. Exiting..."; exit 0; }
 
-SRC_PATH=${HOME}/hm/src/${bench}
+RAPTOR_SCRIPT_DIR=`dirname $0`
 LLVM_PATH=$HOME/llvm/bin
-srcs="${SRC_PATH}/${bench}_benchmark*.cc ${SRC_PATH}/cuda/*.cu ${SRC_PATH}/cuda/*.cc"
+source ${RAPTOR_SCRIPT_DIR}/hm_vardefs.sh $bench
+
+srcs="${bench_src_dir}/${bench}_benchmark*.cc ${bench_src_dir}/cuda/*.cu ${bench_src_dir}/cuda/*.cc"
 
 rm -rf ${bench}_functions.in
 for f in $srcs; do

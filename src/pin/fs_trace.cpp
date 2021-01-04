@@ -27,6 +27,8 @@ using std::string;
 const string REF_INTERVAL_FUNC_NAME = "um_map::mark_cpu_ref_interval";
 
 const unsigned int MAX_FUNC_NAME = 256;
+const unsigned MAX_REFS = 1000;
+unsigned ref_count = 0;
 
 struct func_info {
   string name;
@@ -126,23 +128,29 @@ bool read_func_names(FILE* infile, std::vector<struct func_info>& all_func_info)
 }
 
 VOID RecordMemRead(VOID * ip, VOID * addr) {
-  if (start_cpu_profile) {
-    struct mem_trace_entry entry;
-    entry.addr = (unsigned long) addr;
-    entry.access = 'R';
-    entry.interval = call_trace_size;
-    mem_trace.push_back(entry);
-  }
+  //  if (ref_count < MAX_REFS) {
+  //    ref_count++;
+    if (start_cpu_profile) {
+      struct mem_trace_entry entry;
+      entry.addr = (unsigned long) addr;
+      entry.access = 'R';
+      entry.interval = call_trace_size;
+      mem_trace.push_back(entry);
+    }
+    //  }
 }
 
 VOID RecordMemWrite(VOID * ip, VOID * addr) {
- if (start_cpu_profile) {
-   struct mem_trace_entry entry;
-   entry.addr = (unsigned long) addr;
-   entry.access = 'W';
-   entry.interval = call_trace_size;
-   mem_trace.push_back(entry);
- }
+  //  if (ref_count < MAX_REFS) {
+  //    ref_count++;
+    if (start_cpu_profile) {
+      struct mem_trace_entry entry;
+      entry.addr = (unsigned long) addr;
+      entry.access = 'W';
+      entry.interval = call_trace_size;
+      mem_trace.push_back(entry);
+    }
+    //  }
 }
 
 void TrackKernelLaunch(VOID *kernel) {
@@ -197,25 +205,25 @@ VOID Routine(RTN rtn, VOID *candidate_funcs) {
     	INT32 line = 0;     // line number within the file.
      	PIN_GetSourceLocation(INS_Address(ins), NULL, &line, &filename);
      	if (line > target_src_line) { 
-    	  UINT32 memOperands = INS_MemoryOperandCount(ins);
-    	  // iterate over each memory operand of the instruction.
-    	  for (UINT32 memOp = 0; memOp < memOperands; memOp++) {
+	  UINT32 memOperands = INS_MemoryOperandCount(ins);
+          // iterate over each memory operand of the instruction.
+          for (UINT32 memOp = 0; memOp < memOperands; memOp++) {
     	    if (INS_MemoryOperandIsRead(ins, memOp)) {
     	      INS_InsertPredicatedCall(
     				       ins, IPOINT_BEFORE, (AFUNPTR)RecordMemRead,
     				       IARG_INST_PTR,
-				       IARG_MEMORYOP_EA, memOp,
+    				       IARG_MEMORYOP_EA, memOp,
     				       IARG_END);
     	    }
     	    if (INS_MemoryOperandIsWritten(ins, memOp)) {
     	      INS_InsertPredicatedCall(
-    				       ins, IPOINT_BEFORE, (AFUNPTR)RecordMemWrite,
-    				       IARG_INST_PTR,
-    				       IARG_MEMORYOP_EA, memOp,
-    				       IARG_END);
+    	  			       ins, IPOINT_BEFORE, (AFUNPTR)RecordMemWrite,
+    	  			       IARG_INST_PTR,
+    	  			       IARG_MEMORYOP_EA, memOp,
+    	  			       IARG_END);
     	    }
-    	  }
-    	}
+	  }
+	}
       }
     }
     RTN_Close(rtn);

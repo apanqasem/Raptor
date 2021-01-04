@@ -758,17 +758,21 @@ void um_map::calculate_first_touch(std::vector<kernel_call> &trace) {
   for (unsigned i = 0; i < first_touch.size(); i++)
     first_touch[i] = UNTOUCHED;
 
-  for (unsigned i = 0; i < trace.size(); i++) {
+  /* for each kernel invocation and each space touched in that invocation */
+  for (unsigned i = 0; i < trace.size(); i++) {    
     for (unsigned j = 0; j < trace[i].spaces(); j++) {
+      /* find index of first page */
       ADDR begin_addr = trace[i].get_access_record_begin(j);
       ADDR base_addr;
       base_addr = get_page_base_addr(begin_addr);
       unsigned global_begin_index = get_page_index(base_addr);
 
+      /* find index of last page */
       ADDR end_addr = trace[i].get_access_record_end(j);
       base_addr = get_page_base_addr(end_addr);
       unsigned global_end_index = get_page_index(base_addr);
 
+      /* if a page was untouched previously then designate this invocation as the one two touch it first */
       for (unsigned k = global_begin_index; k <= global_end_index; k++) {
 	if (first_touch[k] == UNTOUCHED)
 	  first_touch[k] = i;

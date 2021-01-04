@@ -16,7 +16,7 @@ const int UNDEFINED = -1;
 
 enum access_type { GPU_BEGIN, GPU_END, CPU_BEGIN, CPU_END };
 enum page_access_pattern { FULL, EMPTY, PARTIAL };
-enum fs_type { NONE, BENIGN, MALICIOUS }; 
+enum fs_type { NONE, BENIGN, MALICIOUS, TRUE }; 
 
 const std::string access_names[3] = {"FULL", "EMPTY", "PARTIAL"};
 
