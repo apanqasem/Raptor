@@ -253,8 +253,7 @@ int main(int argc, char *argv[]) {
     PIN_InitSymbols();
     if (PIN_Init(argc, argv)) return Usage();
 
-
-    // TODO: should come from command-line 
+     // TODO: should come from command-line 
     string infile_name = "instrument_funcs.out";
     FILE* infile = fopen(infile_name.c_str(), "r");
 

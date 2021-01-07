@@ -135,7 +135,7 @@ void um_page::dump(bool verbose) {
   }
 }
 
-void fs_page::dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbose) {
+void fs_page::dump_fs_info(int live_range, enum fs_type fs, unsigned count, bool pre, bool verbose) {
 
   int live_begin,live_end;
   int live_addr_range_begin, live_addr_range_end;
@@ -157,16 +157,16 @@ void fs_page::dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbo
     cpu_begin = get_post_live_range_cpu_begin(live_range);
     cpu_end = get_post_live_range_cpu_end(live_range);
   }
-
   if (fs == MALICIOUS) 
-    printf("\033[1;31m*** MALICIOUS FALSE SHARING ***\033[0m ");
+    printf("\033[1;31m*** MALICIOUS FALSE SHARING ***\033[0m\n");
   if (fs == BENIGN) 
-    printf("\033[1;33m*** BENIGN FALSE SHARING ***\033[0m ");
-  if (verbose) 
-    if (fs == NONE)
-      printf("NONE ");
-
-  if (fs == MALICIOUS || fs == BENIGN || verbose) {
+    printf("\033[1;33m*** BENIGN FALSE SHARING ***\033[0m\n");
+  if (fs == TRUE) 
+    printf("\033[1;32m*** TRUE SHARING ***\033[0m\n");
+  if (fs == NONE) 
+    printf("NONE\n");
+  if (fs != NONE) {
+    printf("Live range and access: ");
     if (live_end == END_OF_PROG) 
       printf("[%d:EOF], (%d:%d) (%d:%d)\n", live_begin, live_addr_range_begin,
 	     live_addr_range_end, cpu_begin, cpu_end);
@@ -174,6 +174,7 @@ void fs_page::dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbo
       printf("[%d:%d], (%d:%d) (%d:%d)\n", live_begin, live_end,
 	     live_addr_range_begin, live_addr_range_end, cpu_begin, cpu_end);
   }    
+  printf("Number of occurrences: %d\n", count);
   return;
 }
 
@@ -898,7 +899,8 @@ void um_map::update(unsigned id, void *begin, ADDR size) {
   um_space this_space(id);
   if (id == 0)
     global_begin_addr = begin_addr;
-  global_end_addr = end_addr;
+  if (end_addr > global_end_addr)
+    global_end_addr = end_addr;
 
   this_space.set_begin(begin_addr);
   this_space.set_end(end_addr);

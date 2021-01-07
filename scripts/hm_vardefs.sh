@@ -72,6 +72,9 @@ if [ $all = "false" ]; then
 					kmeans)
 						inputs="100000_34.txt"
 						;;
+					knn)
+						inputs="knn_input3.txt"
+						;;
 					pr)
 						inputs="16384.data"
 						;;
@@ -104,6 +107,9 @@ if [ $all = "false" ]; then
 						;;
 					kmeans)
 						inputs="100_34.txt"
+						;;
+					knn)
+						inputs="knn_input2.txt"
 						;;
 					pr)
 						inputs="1024.data"
@@ -142,6 +148,9 @@ else
 		kmeans)
 			inputs="100_34.txt 1000_34.txt 10000_34.txt 100000_34.txt 1000000_34.txt"
 			;;
+		knn)
+			inputs="knn_input0.txt knn_input1.txt knn_input2.txt knn_input3.txt"
+			;;
 		pr)
 			inputs="1024.data 2048.data 4096.data 8192.data 16384.data"
 			;;
@@ -163,10 +172,10 @@ for input in ${inputs}; do
 			args="-w 0 -i $input -q"
 			;;
 		ep)
-			args="-w 0 -c -m 2 -x 128 -q"
+			args="-w 0 -c -m 16 -x 128 -q"
 			;;
 		fir)	 
-			args="-w 0 -y 4 -x 850 -q"
+			args="-w 0 -y 512 -x 850 -q"
 			;;
 		ga)
 			args="-w 0 -i ${input_dir}/$input -q"
@@ -177,8 +186,11 @@ for input in ${inputs}; do
 		kmeans)
 			args="-w 0 -i ${input_dir}/$input -q" 
 			;;
+		knn)
+			args="-w 0 -i ${input_dir}/$input -q"
+			;;
 		pr)
-			args="-w 0 -m 4 -i ${input_dir}/$input -q"
+			args="-w 0 -m 32 -i ${input_dir}/$input -q"
 			;;
 		*)
 			args="-w 0 -i ${input_dir}/$input -q"

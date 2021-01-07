@@ -147,7 +147,7 @@ class fs_page : public um_page {
   bool overlap_in_post_range(unsigned i);
   bool overlap_in_pre_range(unsigned i);
   void dump(bool verbose);
-  void dump_fs_info(int live_range, enum fs_type fs, bool pre, bool verbose);
+  void dump_fs_info(int live_range, enum fs_type fs, unsigned count, bool pre, bool verbose);
 
  private:
   int kernel;
