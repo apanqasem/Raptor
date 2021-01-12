@@ -469,7 +469,7 @@ int main() {
     /* base addr and page index for a group are the same; using entry 0 to represent */
     filter_cpu_refs_by_page_access(candidates[i], candidates[i][0].get_base_addr(), &trace, &cpu_refs);
 
-    // last entry in the group is the master candidate
+    /* last entry in the group is the master candidate */
     if (cpu_refs.get_total_refs() > 0) {
       std::vector<int> occurrence_pre;
       std::vector<int> occurrence_post;
@@ -512,29 +512,25 @@ int main() {
       }
       printf("\n");
     }
-    else {
-      if (verbose) {
-	printf("NONE ");
-	candidates[i][master].dump(false);
-      }
-    }
   }
   printf("\n\033[1;36m===================== [Summary] =====================\n\033[0m");
   if (mal_fs_count == 0 && ben_fs_count == 0)
     printf("Yay, No False Sharing\n\n");
-  //  else {
-    printf("Number of allocation to managed memory:\t\t%d\n", um.get_space_count()); 
-    printf("Number of page in allocated in managed memory:\t%d\n", um.get_page_count()); 
-    printf("False sharing candidates: \t\t\t%d\n", candidates.size()); 
-    printf("Number of distinct candidate pages:\t\t%d\n", page_indices.size()); 
-    printf("Number of CPU references to candidate pages: \t%d\n", all_cpu_refs_to_candidates);
-    printf("Number of malicious false sharing cases: \t%d\n", mal_fs_count);
-    printf("Number of malicious false sharing occurrences: \t%d\n", mal_fs_occurrence_count);
-    printf("Number of benign false sharing cases: \t\t%d\n", ben_fs_count);
-    printf("Number of benign false sharing occurrences: \t%d\n", ben_fs_occurrence_count);
-    printf("Number of true sharing cases: \t\t\t%d\n", true_sharing_count);
-    printf("Number of true sharing occurrences: \t\t%d\n", true_sharing_occurrence_count);
 
-    //  }
+  printf("Number of allocation to managed memory:\t\t%d\n", um.get_space_count()); 
+  printf("Number of page in allocated in managed memory:\t%d\n", um.get_page_count()); 
+  printf("False sharing candidates: \t\t\t%d\n", candidates.size()); 
+  printf("Number of distinct candidate pages:\t\t%d\n", page_indices.size()); 
+  printf("Number of CPU references to candidate pages: \t%d\n", all_cpu_refs_to_candidates);
+  printf("Number of malicious false sharing cases: \t%d\n", mal_fs_count);
+  printf("Number of malicious false sharing occurrences: \t%d\n", mal_fs_occurrence_count);
+  printf("Number of benign false sharing cases: \t\t%d\n", ben_fs_count);
+  printf("Number of benign false sharing occurrences: \t%d\n", ben_fs_occurrence_count);
+  printf("Number of true sharing cases: \t\t\t%d\n", true_sharing_count);
+  printf("Number of true sharing occurrences: \t\t%d\n", true_sharing_occurrence_count);
+  
+#ifdef DEBUG  
+  um.print_offsets();
+#endif
   return 0;
 }

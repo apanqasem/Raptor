@@ -913,3 +913,14 @@ void um_map::update(unsigned id, void *begin, ADDR size) {
 
   return;
 }
+
+
+void um_map::print_offsets() {
+  for (unsigned int i = 0; i  < spaces.size(); i++) {
+    printf("Space %d\n", i); 
+    printf("%p %p\n", (void *) spaces[i].get_begin(), (void *) spaces[i].get_end());
+    printf("%u %u\n", spaces[i].get_begin_page_index(), spaces[i].get_end_page_index());
+    ADDR end_addr = spaces[i].get_end();
+    printf("Num bytes in last page = %lu\n", (end_addr % 4096) + 1);
+  }
+}

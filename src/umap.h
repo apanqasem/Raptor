@@ -251,7 +251,8 @@ class um_map {
   
   void calculate_first_touch(std::vector<kernel_call> &trace);
   void calculate_live_range(std::vector<kernel_call> &trace);
-  
+
+  void print_offsets();
  private:
   std::vector<um_page> pages; 
   std::vector<um_space> spaces; 
