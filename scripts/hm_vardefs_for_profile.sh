@@ -175,7 +175,7 @@ for input in ${inputs}; do
 			args="-w 0 -c -m 1600 -x 64 -q"
 			;;
 		fir)	 
-			args="-w 0 -y 512 -x 850 -q"
+			args="-w 0 -y 512 -x 750 -q"
 			;;
 		ga)
 			args="-w 0 -c -i ${input_dir}/8192_512.data -q"

@@ -71,9 +71,9 @@ for f in $srcs; do
 									 
 	if [ $ext == "cu" ]; then 
 			if [ $verbose ]; then 
-				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-gpu-arch=sm_61 -pthread -w -std=c++11 2> tmp"
+				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-gpu-arch=sm_70 -pthread -w -std=c++11 2> tmp"
 			fi
-			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-gpu-arch=sm_61 -pthread -w -std=c++11 2> tmp
+			${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor --cuda-path=/usr/local/cuda-10.0 --cuda-gpu-arch=sm_61 -pthread -w -std=c++11 2> tmp
 	else
 			if [ $verbose ]; then 
 				echo "${LLVM_PATH}/false-sharing-detect ${file_name} -- -I$HOME/hm-raptor  -I/usr/local/cuda/include -w -pthread -std=c++11 2> tmp"
